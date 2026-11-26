@@ -5,7 +5,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
+#include <malloc.h>
 #include <immintrin.h>
+
+#define ALIGNMENT 32
 
 int main() {
     // x_i+1 = A * x_i
@@ -14,13 +17,14 @@ int main() {
     int maxN = 3500;
 
     for (int N = 1; N <= maxN; N++) {
+        int paddedN = ((N + 3) / 4) * 4;
         // dynamic matrix
         double **A;
         A = (double **) malloc(N * sizeof(double *));
-        A[0] = (double *) malloc(N * N * sizeof(double));
+        A[0] = (double *) _aligned_malloc(N * paddedN * sizeof(double), ALIGNMENT);
 
         for (int i = 1; i < N; i++) {
-            A[i] = A[0] + i * N;
+            A[i] = A[0] + i * paddedN;
         }
 
         // values
@@ -31,14 +35,14 @@ int main() {
         }
 
         // x matrix
-        double *x = (double *) malloc(N * sizeof(double));
+        double *x = (double *) _aligned_malloc(paddedN * sizeof(double), ALIGNMENT);
 
         for (int i = 0; i < N; i++) {
             x[i] = i + 1;
         }
 
         // matrix multiplication
-        double *x_result = (double *) malloc(N * sizeof(double));
+        double *x_result = (double *) _aligned_malloc(paddedN * sizeof(double), ALIGNMENT);
 
         int repetitions = 1;
         double seconds;
@@ -53,8 +57,8 @@ int main() {
 
                     register int j = 0;
                     for (; j + 3 < N; j += 4) {
-                        ri = _mm256_loadu_pd(&(A[i][j]));
-                        rj = _mm256_loadu_pd(&(x[j]));
+                        ri = _mm256_load_pd(&(A[i][j]));
+                        rj = _mm256_load_pd(&(x[j]));
                         rk = _mm256_add_pd(rk, _mm256_mul_pd(ri, rj));
                     }
                     double sums[4];
@@ -89,9 +93,9 @@ int main() {
         const double mflops = (2.0 * N * N) / (mean_time * 1e6);
         printf("%d %f\n", N, mflops);
 
-        free(x_result);
-        free(x);
-        free(A[0]);
+        _aligned_free(x_result);
+        _aligned_free(x);
+        _aligned_free(A[0]);
         free(A);
     }
     return 0;

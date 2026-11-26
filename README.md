@@ -10,10 +10,11 @@ Kompiliert wird mit **-O0**, damit die manuellen Aenderungen verglichen werden.
 | main_unrolling.c | Vierfaches Loop Unrolling mit Restschleife | unrolling.txt |
 | main_register.c | Loop Unrolling und register fuer i und j | register.txt |
 | main_alignment.c | Register-Version mit 32-Byte-Alignment und Zeilen-Padding | alignment.txt |
-| main_simd.c | Register-Version mit expliziten AVX-Intrinsics | simd.txt |
+| main_simd.c | Alignment-Version mit expliziten AVX-Intrinsics | simd.txt |
 
-Die SIMD-Version basiert auf der Register-Version, nicht auf der Alignment-Version.
-Sie verwendet deshalb unaligned Loads und Stores. register ist ein Compilerhinweis
+Die SIMD-Version baut auf der Alignment-Version auf und verwendet ausgerichtete
+Loads. Nur das lokale Array fuer die Teilsummen verwendet storeu.
+register ist ein Compilerhinweis
 und garantiert keine Registerbelegung.
 
 ## 1. Voraussetzungen
@@ -124,6 +125,8 @@ Start-Process .\vergleich.png
 
 Das Diagramm wird als vergleich.png mit 1600 x 1000 Pixeln gespeichert.
 Es zeigt alle fuenf Messreihen unveraendert, ohne Glaettung.
+vergleich_vor_alignment_simd.png bewahrt das vorherige Diagramm mit der
+SIMD-Version ohne Alignment. simd.txt wird mit der korrigierten Version neu gemessen.
 
 ## Zeitmessung
 
