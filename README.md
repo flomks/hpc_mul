@@ -1,7 +1,7 @@
 ﻿# hpc_mul
 
-Vergleich von fuenf Varianten einer Matrix-Vektor-Multiplikation unter Windows.
-Alle Programme verwenden C17, double-Werte und N = 1 bis 3500.
+Vergleich von sechs Varianten einer Matrix-Vektor-Multiplikation unter Windows.
+Alle Programme verwenden C17, double-Werte und N = 1 bis 500.
 Kompiliert wird mit **-O0**, damit die manuellen Aenderungen verglichen werden.
 
 | Datei | Variante | Messdatei |
@@ -10,10 +10,12 @@ Kompiliert wird mit **-O0**, damit die manuellen Aenderungen verglichen werden.
 | main_unrolling.c | Vierfaches Loop Unrolling mit Restschleife | unrolling.txt |
 | main_register.c | Loop Unrolling und register fuer i und j | register.txt |
 | main_alignment.c | Register-Version mit 32-Byte-Alignment und Zeilen-Padding | alignment.txt |
-| main_simd.c | Alignment-Version mit expliziten AVX-Intrinsics | simd.txt |
+| main_simd.c | AVX mit kompakter Matrix und skalarer Restschleife | simd.txt |
+| main_zeros.c | AVX mit Null-Padding und durchgaengigen Viererbloecken | zeros.txt |
 
-Die SIMD-Version baut auf der Alignment-Version auf und verwendet ausgerichtete
-Loads. Nur das lokale Array fuer die Teilsummen verwendet storeu.
+main_simd.c speichert N Werte pro Zeile und laedt die Matrix mit loadu.
+main_zeros.c fuellt Matrixzeilen und Eingabevektor bis zum naechsten Vielfachen
+von vier mit Nullen auf und verwendet ausgerichtete Loads.
 register ist ein Compilerhinweis
 und garantiert keine Registerbelegung.
 
@@ -49,6 +51,7 @@ gcc -std=c17 -O0 main_unrolling.c -o mul_unrolling.exe -lwinpthread
 gcc -std=c17 -O0 main_register.c -o mul_register.exe -lwinpthread
 gcc -std=c17 -O0 main_alignment.c -o mul_alignment.exe -lwinpthread
 gcc -std=c17 -O0 -mavx2 main_simd.c -o mul_simd.exe -lwinpthread
+gcc -std=c17 -O0 -mavx2 main_zeros.c -o mul_zeros.exe -lwinpthread
 ```
 
 -lwinpthread stellt unter MinGW-w64 die verwendete Funktion
@@ -57,7 +60,8 @@ clock_gettime(CLOCK_MONOTONIC) bereit. -mavx2 erlaubt die SIMD-Intrinsics;
 
 Nach Aenderungen am Quellcode muss die betreffende EXE neu kompiliert werden.
 In CLion das CMake-Projekt mit einer MinGW-Toolchain laden. Die fuenf Programme
-sind als separate CMake-Ziele eingerichtet, jeweils mit -O0.
+sind als separate CMake-Ziele eingerichtet, jeweils mit -O0. mul_zeros.exe
+wird mit dem GCC-Befehl oben gebaut.
 
 ## 3. Ausfuehren und Messwerte speichern
 
@@ -71,6 +75,7 @@ Vorhandene Messdateien werden ueberschrieben.
 .\mul_register.exe | Set-Content -Encoding ascii register.txt
 .\mul_alignment.exe | Set-Content -Encoding ascii alignment.txt
 .\mul_simd.exe | Set-Content -Encoding ascii simd.txt
+.\mul_zeros.exe | Set-Content -Encoding ascii zeros.txt
 ```
 
 Jede Zeile enthaelt zwei Spalten: Matrixdimension N und MFLOPS.
@@ -84,6 +89,7 @@ In PowerShell 7 funktioniert alternativ auch die kurze Umleitung:
 .\mul_register.exe > register.txt
 .\mul_alignment.exe > alignment.txt
 .\mul_simd.exe > simd.txt
+.\mul_zeros.exe > zeros.txt
 ```
 
 Die erste Variante mit Set-Content funktioniert auch in Windows PowerShell 5.1.
@@ -124,9 +130,10 @@ Start-Process .\vergleich.png
 ```
 
 Das Diagramm wird als vergleich.png mit 1600 x 1000 Pixeln gespeichert.
-Es zeigt alle fuenf Messreihen unveraendert, ohne Glaettung.
+Es zeigt alle sechs Messreihen ohne Glaettung.
 vergleich_vor_alignment_simd.png bewahrt das vorherige Diagramm mit der
-SIMD-Version ohne Alignment. simd.txt wird mit der korrigierten Version neu gemessen.
+damaligen SIMD-Version. Fuer den aktuellen SIMD-Vergleich simd.txt und zeros.txt
+mit den obigen Befehlen erzeugen.
 
 ## Zeitmessung
 
@@ -158,8 +165,8 @@ Build-Ordner oder temporaeren Dateien auf:
 
 ```powershell
 git init
-git add README.md CMakeLists.txt main.c main_unrolling.c main_register.c main_alignment.c main_simd.c vergleich.gnuplot vergleich_png.gnuplot
-git add normal.txt unrolling.txt register.txt alignment.txt simd.txt vergleich.png
+git add README.md CMakeLists.txt main.c main_unrolling.c main_register.c main_alignment.c main_simd.c main_zeros.c vergleich.gnuplot vergleich_png.gnuplot
+git add normal.txt unrolling.txt register.txt alignment.txt simd.txt zeros.txt vergleich.png
 git commit -m "Add C17 matrix-vector benchmarks and results"
 git branch -M main
 git remote add origin https://github.com/flomks/hpc_mul.git
