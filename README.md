@@ -135,8 +135,8 @@ Sekunden und Nanosekunden werden wie in Realisierung II der Vorlesung
 subtrahiert und normalisiert.
 
 Fuer jedes N wird die Wiederholungszahl verdoppelt, bis ein Messblock mindestens
-20 ms dauert. Kleine Matrizen werden dadurch oft, grosse Matrizen seltener
-berechnet. Die 20 ms sind eine gewaehlte Messdauer, keine Vorgabe der Folien.
+70 ms dauert. Kleine Matrizen werden dadurch oft, grosse Matrizen seltener
+berechnet. Die 70 ms sind eine gewaehlte Messdauer, keine Vorgabe der Folien.
 Die kuerzeren vorherigen Versuche dienen nur zur Wahl der Wiederholungszahl.
 
 Mittlere Zeit pro Multiplikation = Laufzeit des letzten Blocks / Wiederholungszahl.

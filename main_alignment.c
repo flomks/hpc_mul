@@ -13,7 +13,7 @@ int main() {
     // x_i+1 = A * x_i
 
     // Loop for the MFLOP table
-    int maxN = 3500;
+    int maxN = 500;
 
     for (int N = 1; N <= maxN; N++) {
         int paddedN = ((N + 3) / 4) * 4;
@@ -78,7 +78,7 @@ int main() {
                 diffTime.tv_sec--;
             }
             seconds = diffTime.tv_sec + diffTime.tv_nsec / 1e9;
-            if (seconds >= 0.02) {
+            if (seconds >= 0.07) {
                 break;
             }
             repetitions *= 2;
