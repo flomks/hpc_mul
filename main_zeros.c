@@ -14,10 +14,19 @@ int main() {
     // x_i+1 = A * x_i
 
     // Loop for the MFLOP table
-    int maxN = 500;
+    int maxN = 200;
 
     for (int N = 1; N <= maxN; N++) {
+
         int paddedN = ((N + 3) / 4) * 4;
+
+        const int vectorN = N - N % 4;
+        const int remainder = N % 4;
+
+        // set_epi64x lists lanes from highest to lowest. Active lanes have MSB 1.
+        const __m256i tail_mask = _mm256_set_epi64x(
+            0, remainder > 2 ? -1LL : 0,
+            remainder > 1 ? -1LL : 0, remainder > 0 ? -1LL : 0);
 
         // dynamic matrix
         double **A;
@@ -33,38 +42,43 @@ int main() {
             for (int j = 0; j < N; j++) {
                 A[i][j] = i * N + j + 1.0;
             }
-            for (int j = N; j < paddedN; j++) {
-                A[i][j] = 0.0;
-            }
         }
 
         // x matrix
-        double *x = (double *) _aligned_malloc(paddedN * sizeof(double), ALIGNMENT);
+        double *x = (double *) _aligned_malloc(N * sizeof(double), ALIGNMENT);
 
         for (int i = 0; i < N; i++) {
             x[i] = i + 1;
-        }
-        for (int i = N; i < paddedN; i++) {
-            x[i] = 0.0;
         }
 
         // matrix multiplication
         double *x_result = (double *) malloc(N * sizeof(double));
 
-        int repetitions = 1;
+        size_t repetitions = 1;
+        size_t total_repetitions = 0;
+        double total_seconds = 0.0;
+        int calibrated = 0;
+        int measured_blocks = 0;
         double seconds;
+
         do {
             struct timespec startTime, stopTime, diffTime;
             clock_gettime(CLOCK_MONOTONIC, &startTime);
 
-            for (int r = 0; r < repetitions; r++) {
+            for (size_t r = 0; r < repetitions; r++) {
                 for (register int i = 0; i < N; i++) {
                     __m256d ri, rj, rk;
                     rk = _mm256_setzero_pd();
 
-                    for (int j = 0; j < paddedN; j += 4) {
+                    for (int j = 0; j < vectorN; j += 4) {
                         ri = _mm256_load_pd(&(A[i][j]));
                         rj = _mm256_load_pd(&(x[j]));
+                        rk = _mm256_add_pd(rk, _mm256_mul_pd(ri, rj));
+                    }
+                    if (remainder != 0) {
+                        // Inactive lanes are not read and become zero in the register.
+                        ri = _mm256_maskload_pd(&A[i][vectorN], tail_mask);
+                        rj = _mm256_maskload_pd(&x[vectorN], tail_mask);
                         rk = _mm256_add_pd(rk, _mm256_mul_pd(ri, rj));
                     }
 
@@ -85,13 +99,23 @@ int main() {
                 diffTime.tv_sec--;
             }
             seconds = diffTime.tv_sec + diffTime.tv_nsec / 1e9;
-            if (seconds >= 0.07) {
-                break;
-            }
-            repetitions *= 2;
-        } while (1);
+            if (!calibrated) {
 
-        const double mean_time = seconds / repetitions;
+                if (seconds >= 0.2) {
+                    calibrated = 1;
+                } else {
+                    repetitions *= 2;
+                }
+            } else {
+
+                // Include every multiplication from all nine measurement blocks.
+                total_seconds += seconds;
+                total_repetitions += repetitions;
+                measured_blocks++;
+            }
+        } while (measured_blocks < 9);
+
+        const double mean_time = total_seconds / (double) total_repetitions;
 
         const double mflops = (2.0 * N * N) / (mean_time * 1e6);
         printf("%d %f\n", N, mflops);
