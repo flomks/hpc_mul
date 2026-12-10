@@ -54,18 +54,19 @@ int main() {
 
             for (size_t r = 0; r < repetitions; r++) {
                 for (register int i = 0; i < N; i++) {
-                    x_result[i] = 0.0;
+                    register double sum = 0.0;
 
                     register int j = 0;
                     for (; j + 3 < N; j += 4) {
-                        x_result[i] += A[i][j] * x[j];
-                        x_result[i] += A[i][j + 1] * x[j + 1];
-                        x_result[i] += A[i][j + 2] * x[j + 2];
-                        x_result[i] += A[i][j + 3] * x[j + 3];
+                        sum += A[i][j] * x[j];
+                        sum += A[i][j + 1] * x[j + 1];
+                        sum += A[i][j + 2] * x[j + 2];
+                        sum += A[i][j + 3] * x[j + 3];
                     }
                     for (; j < N; j++) {
-                        x_result[i] += A[i][j] * x[j];
+                        sum += A[i][j] * x[j];
                     }
+                    x_result[i] = sum;
                 }
 
                 // Make the whole output observable after every timed repetition.

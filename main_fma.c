@@ -71,10 +71,11 @@ int main() {
                     }
                     double sums[4];
                     _mm256_storeu_pd(sums, rk);
-                    x_result[i] = sums[0] + sums[1] + sums[2] + sums[3];
+                    register double sum = sums[0] + sums[1] + sums[2] + sums[3];
                     for (; j < N; j++) {
-                        x_result[i] += A[i][j] * x[j];
+                        sum += A[i][j] * x[j];
                     }
+                    x_result[i] = sum;
                 }
 
                 // Make the whole output observable after every timed repetition.

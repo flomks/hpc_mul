@@ -8,7 +8,7 @@ Kompiliert wird mit **-O0**, damit die manuellen Aenderungen verglichen werden.
 | --- | --- | --- |
 | main.c | Normal | normal.txt |
 | main_unrolling.c | Vierfaches Loop Unrolling mit Restschleife | unrolling.txt |
-| main_register.c | Loop Unrolling und register fuer i und j | register.txt |
+| main_register.c | Loop Unrolling und register fuer i, j und die lokale Zeilensumme | register.txt |
 | main_alignment.c | Register-Version mit 32-Byte-Alignment und Zeilen-Padding | alignment.txt |
 | main_simd.c | AVX mit ausgerichteten Matrixzeilen und skalarer Restschleife | simd.txt |
 | main_fma.c | Gleiche SIMD-Version mit FMA im Vektorblock | fma.txt |
@@ -143,6 +143,16 @@ Es zeigt alle sieben Messreihen ohne Glaettung, FMA als graue Linie.
 vergleich_vor_alignment_simd.png bewahrt das vorherige Diagramm mit der
 damaligen SIMD-Version. Fuer den aktuellen SIMD-Vergleich simd.txt, zeros.txt und fma.txt
 mit den obigen Befehlen erzeugen.
+
+## Warum die SIMD-Kurven bei kleinen N schwanken
+
+AVX verarbeitet vier double-Werte auf einmal. Bei N = 8 passen zwei volle
+Vektoren in jede Zeile. Bei N = 9 kommt ein einzelnes Element hinzu. SIMD und
+FMA berechnen diesen Rest skalar; Zero-Masking verwendet einen maskierten
+Vektorblock. Das Padding richtet den Start jeder Zeile aus. Die Rechnung
+umfasst weiterhin genau N Werte. Deshalb kann der Durchsatz bei N = 8
+hoeher sein als bei N = 9, auch bei stabiler Zeitmessung. Der Ausschnitt
+vergleich_50.gnuplot zeigt diese kleinen Dimensionen im Detail.
 
 ## Zeitmessung
 

@@ -8,7 +8,9 @@ set key top right
 
 set xrange [1:200]
 set logscale y
-set format y "10^{%L}"
+set format y "%.0f"
+set ytics (100, 150, 200, 300, 500, 750, 1000, 1500, 2000, 3000, 5000)
+set autoscale yfix
 
 set linetype 1 linecolor rgb '#E53935' linewidth 2
 set linetype 2 linecolor rgb '#00845A' linewidth 2
