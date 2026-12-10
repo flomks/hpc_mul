@@ -1,7 +1,7 @@
 ﻿# hpc_mul
 
-Vergleich von sechs Varianten einer Matrix-Vektor-Multiplikation unter Windows.
-Alle Programme verwenden C17, double-Werte und N = 1 bis 500.
+Vergleich von sieben Varianten einer Matrix-Vektor-Multiplikation unter Windows.
+Alle Programme verwenden C17, double-Werte und N = 1 bis 200.
 Kompiliert wird mit **-O0**, damit die manuellen Aenderungen verglichen werden.
 
 | Datei | Variante | Messdatei |
@@ -11,11 +11,14 @@ Kompiliert wird mit **-O0**, damit die manuellen Aenderungen verglichen werden.
 | main_register.c | Loop Unrolling und register fuer i und j | register.txt |
 | main_alignment.c | Register-Version mit 32-Byte-Alignment und Zeilen-Padding | alignment.txt |
 | main_simd.c | AVX mit kompakter Matrix und skalarer Restschleife | simd.txt |
-| main_zeros.c | AVX mit Null-Padding und durchgaengigen Viererbloecken | zeros.txt |
+| main_fma.c | Gleiche SIMD-Version mit FMA im Vektorblock | fma.txt |
+| main_zeros.c | AVX mit Zero-Masking fuer den Restblock | zeros.txt |
 
 main_simd.c speichert N Werte pro Zeile und laedt die Matrix mit loadu.
-main_zeros.c fuellt Matrixzeilen und Eingabevektor bis zum naechsten Vielfachen
-von vier mit Nullen auf und verwendet ausgerichtete Loads.
+main_zeros.c verwendet ausgerichtete Loads fuer volle Viererbloecke und
+_mm256_maskload_pd fuer die verbleibenden ein bis drei Elemente beider Operanden.
+Inaktive Lanes werden nicht gelesen und im Register auf null gesetzt.
+Zeilen-Padding dient nur dem Alignment; es wird weder initialisiert noch gelesen.
 register ist ein Compilerhinweis
 und garantiert keine Registerbelegung.
 
@@ -51,15 +54,19 @@ gcc -std=c17 -O0 main_unrolling.c -o mul_unrolling.exe -lwinpthread
 gcc -std=c17 -O0 main_register.c -o mul_register.exe -lwinpthread
 gcc -std=c17 -O0 main_alignment.c -o mul_alignment.exe -lwinpthread
 gcc -std=c17 -O0 -mavx2 main_simd.c -o mul_simd.exe -lwinpthread
+gcc -std=c17 -O0 -mavx2 -mfma main_fma.c -o mul_fma.exe -lwinpthread
 gcc -std=c17 -O0 -mavx2 main_zeros.c -o mul_zeros.exe -lwinpthread
 ```
 
 -lwinpthread stellt unter MinGW-w64 die verwendete Funktion
 clock_gettime(CLOCK_MONOTONIC) bereit. -mavx2 erlaubt die SIMD-Intrinsics;
 -O0 bleibt auch bei dieser Version aktiv.
+main_fma.c ersetzt nur die SIMD-Multiplikation und Addition durch
+_mm256_fmadd_pd. Dafuer sind -mfma und eine CPU mit FMA-Unterstuetzung erforderlich.
+Die skalare Restschleife und die Messmethode bleiben gleich.
 
 Nach Aenderungen am Quellcode muss die betreffende EXE neu kompiliert werden.
-In CLion das CMake-Projekt mit einer MinGW-Toolchain laden. Die fuenf Programme
+In CLion das CMake-Projekt mit einer MinGW-Toolchain laden. Die sechs Programme
 sind als separate CMake-Ziele eingerichtet, jeweils mit -O0. mul_zeros.exe
 wird mit dem GCC-Befehl oben gebaut.
 
@@ -75,6 +82,7 @@ Vorhandene Messdateien werden ueberschrieben.
 .\mul_register.exe | Set-Content -Encoding ascii register.txt
 .\mul_alignment.exe | Set-Content -Encoding ascii alignment.txt
 .\mul_simd.exe | Set-Content -Encoding ascii simd.txt
+.\mul_fma.exe | Set-Content -Encoding ascii fma.txt
 .\mul_zeros.exe | Set-Content -Encoding ascii zeros.txt
 ```
 
@@ -89,6 +97,7 @@ In PowerShell 7 funktioniert alternativ auch die kurze Umleitung:
 .\mul_register.exe > register.txt
 .\mul_alignment.exe > alignment.txt
 .\mul_simd.exe > simd.txt
+.\mul_fma.exe > fma.txt
 .\mul_zeros.exe > zeros.txt
 ```
 
@@ -142,11 +151,16 @@ Sekunden und Nanosekunden werden wie in Realisierung II der Vorlesung
 subtrahiert und normalisiert.
 
 Fuer jedes N wird die Wiederholungszahl verdoppelt, bis ein Messblock mindestens
-70 ms dauert. Kleine Matrizen werden dadurch oft, grosse Matrizen seltener
-berechnet. Die 70 ms sind eine gewaehlte Messdauer, keine Vorgabe der Folien.
-Die kuerzeren vorherigen Versuche dienen nur zur Wahl der Wiederholungszahl.
+200 ms dauert. Kleine Matrizen werden dadurch oft, grosse Matrizen seltener
+berechnet. Die 200 ms sind eine gewaehlte Messdauer, keine Vorgabe der Folien.
+Alle Bloecke dieser Vorbereitung dienen nur zur Wahl der Wiederholungszahl
+und zum Aufwaermen. Anschliessend werden neun weitere Messbloecke mit derselben
+festen Wiederholungszahl ausgefuehrt. Alle Berechnungen und Zeiten dieser neun
+Messbloecke gehen gemeinsam in das Ergebnis fuer das jeweilige N ein.
 
-Mittlere Zeit pro Multiplikation = Laufzeit des letzten Blocks / Wiederholungszahl.
+Mittlere Zeit pro Multiplikation = Summe der neun Blockzeiten / Summe ihrer Wiederholungszahlen.
+Die Messung dauert dadurch pro N typischerweise mindestens etwa 2 Sekunden
+inklusive Vorbereitung; ein vollstaendiger Durchlauf dauert entsprechend laenger.
 MFLOPS = (2 * N * N) / (mittlere Zeit in Sekunden * 1000000).
 
 Initialisierung und Speicheranforderung liegen ausserhalb der Messung.
