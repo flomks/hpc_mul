@@ -27,6 +27,7 @@ und garantiert keine Registerbelegung.
 - Windows mit PowerShell
 - MinGW-w64 GCC mit winpthreads, hier unter C:\msys64\ucrt64\bin
 - Fuer den gezeigten SIMD-Build eine CPU und ein Betriebssystem mit AVX2-Unterstuetzung
+- Fuer die FMA-Version zusaetzlich eine CPU mit FMA-Unterstuetzung
 - gnuplot fuer die Diagramme
 - Git fuer das Hochladen auf GitHub
 
@@ -139,9 +140,9 @@ Start-Process .\vergleich.png
 ```
 
 Das Diagramm wird als vergleich.png mit 1600 x 1000 Pixeln gespeichert.
-Es zeigt alle sechs Messreihen ohne Glaettung.
+Es zeigt alle sieben Messreihen ohne Glaettung, FMA als graue Linie.
 vergleich_vor_alignment_simd.png bewahrt das vorherige Diagramm mit der
-damaligen SIMD-Version. Fuer den aktuellen SIMD-Vergleich simd.txt und zeros.txt
+damaligen SIMD-Version. Fuer den aktuellen SIMD-Vergleich simd.txt, zeros.txt und fma.txt
 mit den obigen Befehlen erzeugen.
 
 ## Zeitmessung
@@ -179,8 +180,8 @@ Build-Ordner oder temporaeren Dateien auf:
 
 ```powershell
 git init
-git add README.md CMakeLists.txt main.c main_unrolling.c main_register.c main_alignment.c main_simd.c main_zeros.c vergleich.gnuplot vergleich_png.gnuplot
-git add normal.txt unrolling.txt register.txt alignment.txt simd.txt zeros.txt vergleich.png
+git add README.md CMakeLists.txt main.c main_unrolling.c main_register.c main_alignment.c main_simd.c main_zeros.c main_fma.c vergleich.gnuplot vergleich_png.gnuplot
+git add normal.txt unrolling.txt register.txt alignment.txt simd.txt zeros.txt fma.txt vergleich.png
 git commit -m "Add C17 matrix-vector benchmarks and results"
 git branch -M main
 git remote add origin https://github.com/flomks/hpc_mul.git
