@@ -45,14 +45,14 @@ int main() {
         }
 
         // x matrix
-        double *x = (double *) _aligned_malloc(N * sizeof(double), ALIGNMENT);
+        double *x = (double *) _aligned_malloc(paddedN * sizeof(double), ALIGNMENT);
 
         for (int i = 0; i < N; i++) {
             x[i] = i + 1;
         }
 
         // matrix multiplication
-        double *x_result = (double *) malloc(N * sizeof(double));
+        double *x_result = (double *) _aligned_malloc(paddedN * sizeof(double), ALIGNMENT);
 
         size_t repetitions = 1;
         size_t total_repetitions = 0;
@@ -70,16 +70,17 @@ int main() {
                     __m256d ri, rj, rk;
                     rk = _mm256_setzero_pd();
 
-                    for (int j = 0; j < vectorN; j += 4) {
+                    register int j = 0;
+                    for (; j + 3 < N; j += 4) {
                         ri = _mm256_load_pd(&(A[i][j]));
                         rj = _mm256_load_pd(&(x[j]));
-                        rk = _mm256_add_pd(rk, _mm256_mul_pd(ri, rj));
+                        rk = _mm256_fmadd_pd(ri, rj, rk);
                     }
                     if (remainder != 0) {
                         // Inactive lanes are not read and become zero in the register.
                         ri = _mm256_maskload_pd(&A[i][vectorN], tail_mask);
                         rj = _mm256_maskload_pd(&x[vectorN], tail_mask);
-                        rk = _mm256_add_pd(rk, _mm256_mul_pd(ri, rj));
+                        rk = _mm256_fmadd_pd(ri, rj, rk);
                     }
 
                     double sums[4];
@@ -120,7 +121,7 @@ int main() {
         const double mflops = (2.0 * N * N) / (mean_time * 1e6);
         printf("%d %f\n", N, mflops);
 
-        free(x_result);
+        _aligned_free(x_result);
         _aligned_free(x);
         _aligned_free(A[0]);
         free(A);

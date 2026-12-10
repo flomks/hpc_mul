@@ -10,11 +10,11 @@ Kompiliert wird mit **-O0**, damit die manuellen Aenderungen verglichen werden.
 | main_unrolling.c | Vierfaches Loop Unrolling mit Restschleife | unrolling.txt |
 | main_register.c | Loop Unrolling und register fuer i und j | register.txt |
 | main_alignment.c | Register-Version mit 32-Byte-Alignment und Zeilen-Padding | alignment.txt |
-| main_simd.c | AVX mit kompakter Matrix und skalarer Restschleife | simd.txt |
+| main_simd.c | AVX mit ausgerichteten Matrixzeilen und skalarer Restschleife | simd.txt |
 | main_fma.c | Gleiche SIMD-Version mit FMA im Vektorblock | fma.txt |
-| main_zeros.c | AVX mit Zero-Masking fuer den Restblock | zeros.txt |
+| main_zeros.c | AVX mit FMA und Zero-Masking fuer den Restblock | zeros.txt |
 
-main_simd.c speichert N Werte pro Zeile und laedt die Matrix mit loadu.
+SIMD, FMA und Zero-Masking behalten das Zeilenlayout der Alignment-Version bei.
 main_zeros.c verwendet ausgerichtete Loads fuer volle Viererbloecke und
 _mm256_maskload_pd fuer die verbleibenden ein bis drei Elemente beider Operanden.
 Inaktive Lanes werden nicht gelesen und im Register auf null gesetzt.
@@ -27,7 +27,7 @@ und garantiert keine Registerbelegung.
 - Windows mit PowerShell
 - MinGW-w64 GCC mit winpthreads, hier unter C:\msys64\ucrt64\bin
 - Fuer den gezeigten SIMD-Build eine CPU und ein Betriebssystem mit AVX2-Unterstuetzung
-- Fuer die FMA-Version zusaetzlich eine CPU mit FMA-Unterstuetzung
+- Fuer die FMA- und Zero-Masking-Version zusaetzlich eine CPU mit FMA-Unterstuetzung
 - gnuplot fuer die Diagramme
 - Git fuer das Hochladen auf GitHub
 
@@ -56,7 +56,7 @@ gcc -std=c17 -O0 main_register.c -o mul_register.exe -lwinpthread
 gcc -std=c17 -O0 main_alignment.c -o mul_alignment.exe -lwinpthread
 gcc -std=c17 -O0 -mavx2 main_simd.c -o mul_simd.exe -lwinpthread
 gcc -std=c17 -O0 -mavx2 -mfma main_fma.c -o mul_fma.exe -lwinpthread
-gcc -std=c17 -O0 -mavx2 main_zeros.c -o mul_zeros.exe -lwinpthread
+gcc -std=c17 -O0 -mavx2 -mfma main_zeros.c -o mul_zeros.exe -lwinpthread
 ```
 
 -lwinpthread stellt unter MinGW-w64 die verwendete Funktion
@@ -67,9 +67,8 @@ _mm256_fmadd_pd. Dafuer sind -mfma und eine CPU mit FMA-Unterstuetzung erforderl
 Die skalare Restschleife und die Messmethode bleiben gleich.
 
 Nach Aenderungen am Quellcode muss die betreffende EXE neu kompiliert werden.
-In CLion das CMake-Projekt mit einer MinGW-Toolchain laden. Die sechs Programme
-sind als separate CMake-Ziele eingerichtet, jeweils mit -O0. mul_zeros.exe
-wird mit dem GCC-Befehl oben gebaut.
+In CLion das CMake-Projekt mit einer MinGW-Toolchain laden. Die sieben Programme
+sind als separate CMake-Ziele eingerichtet, jeweils mit -O0.
 
 ## 3. Ausfuehren und Messwerte speichern
 

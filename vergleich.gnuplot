@@ -23,5 +23,5 @@ plot 'normal.txt' using 1:2 with lines title 'Normal', \
      'register.txt' using 1:2 with lines title 'Register', \
      'alignment.txt' using 1:2 with lines title 'Alignment', \
      'simd.txt' using 1:2 with lines title 'SIMD (AVX)', \
-     'zeros.txt' using 1:2 with lines title 'SIMD (AVX) mit Zero-Masking', \
-     'fma.txt' using 1:2 with lines title 'SIMD (AVX) mit FMA'
+     'fma.txt' using 1:2 with lines lt 7 title 'SIMD (AVX) mit FMA', \
+     'zeros.txt' using 1:2 with lines lt 6 title 'SIMD (AVX) mit FMA + Zero-Masking'
