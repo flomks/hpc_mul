@@ -1,4 +1,9 @@
-cd 'V:/wise2027/hpc/mul'
+# Resolve files relative to the script passed to gnuplot or load.
+last_sep = 0
+do for [pos=1:strlen(ARG0)] {
+    if (strstrt('/\\', ARG0[pos:pos]) > 0) { last_sep = pos }
+}
+plot_dir = (last_sep > 0 ? ARG0[1:last_sep] : '')
 
 set xlabel 'Matrixdimension N'
 set ylabel 'MFLOPS'
@@ -20,10 +25,10 @@ set linetype 5 linecolor rgb '#FF1493' linewidth 2
 set linetype 6 linecolor rgb '#00A6B2' linewidth 2 dashtype 1
 set linetype 7 linecolor rgb '#808080' linewidth 2 dashtype 1
 
-plot 'normal.txt' using 1:2 with lines title 'Normal', \
-     'unrolling.txt' using 1:2 with lines title 'Loop Unrolling', \
-     'register.txt' using 1:2 with lines title 'Register', \
-     'alignment.txt' using 1:2 with lines title 'Alignment', \
-     'simd.txt' using 1:2 with lines title 'SIMD (AVX)', \
-     'fma.txt' using 1:2 with lines lt 7 title 'SIMD (AVX) mit FMA', \
-     'zeros.txt' using 1:2 with lines lt 6 title 'SIMD (AVX) mit FMA + Zero-Masking'
+plot (plot_dir . 'normal.txt') using 1:2 with lines title 'Normal', \
+     (plot_dir . 'unrolling.txt') using 1:2 with lines title 'Loop Unrolling', \
+     (plot_dir . 'register.txt') using 1:2 with lines title 'Register', \
+     (plot_dir . 'alignment.txt') using 1:2 with lines title 'Alignment', \
+     (plot_dir . 'simd.txt') using 1:2 with lines title 'SIMD (AVX)', \
+     (plot_dir . 'fma.txt') using 1:2 with lines lt 7 title 'SIMD (AVX) mit FMA', \
+     (plot_dir . 'zeros.txt') using 1:2 with lines lt 6 title 'SIMD (AVX) mit FMA + Zero-Masking'

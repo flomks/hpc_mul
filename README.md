@@ -125,9 +125,9 @@ Danach nur diese Zeile in gnuplot eingeben:
 load 'vergleich.gnuplot'
 ```
 
-vergleich.gnuplot enthaelt aktuell den Projektpfad V:/wise2027/hpc/mul.
-Nach dem Klonen in einen anderen Ordner die cd-Zeile darin anpassen oder entfernen
-und gnuplot direkt aus dem neuen Projektordner starten.
+Alle Plot-Skripte finden die Messdateien relativ zum eigenen Skriptpfad.
+Auch der PNG-Export schreibt vergleich.png in diesen Ordner.
+Aus einem anderen Verzeichnis z. B. `load '../mul/vergleich_50.gnuplot'` verwenden.
 
 ## 5. PNG erstellen und oeffnen
 
