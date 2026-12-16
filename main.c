@@ -10,7 +10,7 @@ int main() {
     // x_i+1 = A * x_i
 
     // Loop for the MFLOP table
-    int maxN = 200;
+    int maxN = 100;
 
     for (int N = 1; N <= maxN; N++) {
         // dynamic matrix

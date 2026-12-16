@@ -1,0 +1,389 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[ngerman]{babel}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage[a4paper,margin=23mm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs,tabularx,array}
+\usepackage{xcolor,listings,tikz}
+\usepackage{hyperref}
+\usepackage{fancyhdr}
+\definecolor{navy}{HTML}{17436B}
+\definecolor{codebg}{HTML}{F3F6F9}
+\definecolor{teal}{HTML}{176B59}
+\definecolor{gold}{HTML}{946414}
+\hypersetup{colorlinks=true,linkcolor=navy,urlcolor=navy}
+\pagestyle{fancy}\fancyhf{}\lhead{HPC -- Matrix-Vektor-Multiplikation}\rhead{Lernskript}\cfoot{\thepage}\setlength{\headheight}{15pt}
+\setlength{\parindent}{0pt}\setlength{\parskip}{5pt}
+\lstset{language=C,basicstyle=\ttfamily\small,keywordstyle=\color{navy}\bfseries,commentstyle=\color{teal},stringstyle=\color{gold},backgroundcolor=\color{codebg},frame=single,rulecolor=\color{navy!20},breaklines=true,columns=fullflexible,keepspaces=true,showstringspaces=false,aboveskip=7pt,belowskip=7pt}
+\newcommand{\code}[1]{\texttt{\detokenize{#1}}}
+\newcommand{\merke}[1]{\par\smallskip\noindent\textbf{Merke:} #1\par\smallskip}
+\begin{document}
+{\color{navy}\Huge\bfseries High Performance Computing\par}
+\vspace{4pt}{\LARGE Matrix-Vektor-Multiplikation\par}
+\vspace{4pt}{\large Sechs C-Varianten und ihre Optimierungen\par}
+\vspace{8pt}
+Dieses Lernskript erklärt das aktuelle Projekt anhand der sechs bereitgestellten C-Dateien. Es knüpft an die bereits besprochene Matrix-Vektor-Multiplikation in C++ und die Vektoraddition an. Der Schwerpunkt liegt auf den neuen Befehlen, der Zeitmessung und den Unterschieden zwischen den Varianten. Alle Zahlenbeispiele sind illustrative Rechnungen, keine gemessenen Benchmarkwerte.
+\tableofcontents
+\newpage
+\section{Was macht das Projekt?}
+Alle Programme berechnen das Produkt einer quadratischen Matrix $A$ mit einem Vektor $x$. Für jede Zeile entsteht ein Ergebniswert:
+\[y_i=\sum_{j=0}^{N-1} A_{ij}x_j,\qquad i=0,\ldots,N-1.\]
+Beispiel mit $N=3$:
+\[\begin{pmatrix}1&2&3\\4&5&6\\7&8&9\end{pmatrix}\begin{pmatrix}1\\2\\3\end{pmatrix}=\begin{pmatrix}14\\32\\50\end{pmatrix}.\]
+Die erste Zeile liefert $1\cdot1+2\cdot2+3\cdot3=14$. Die zweite liefert $4\cdot1+5\cdot2+6\cdot3=32$. Die dritte liefert $7\cdot1+8\cdot2+9\cdot3=50$.
+
+Die Berechnung bleibt in allen Varianten mathematisch gleich. Es geht darum, wie schnell die CPU sie ausführen kann. In der üblichen Zählweise sind es $N^2$ Multiplikationen und $N^2$ Additionen zur laufenden Summe, also $2N^2$ FLOPs. Die Rechenkomplexität ist $\Theta(N^2)$.
+
+\begin{tabularx}{\linewidth}{@{}lX@{}}\toprule
+Datei & Neue Idee gegenüber der vorherigen didaktischen Stufe\\\midrule
+\code{main.c} & Normale skalare Berechnung, adaptive Zeitmessung\\
+\code{main_unrolling.c} & Vier Produkte pro innerem Schleifendurchlauf\\
+\code{main_register.c} & Zusätzlich \code{register} für die Schleifenindizes\\
+\code{main_alignment.c} & 32-Byte-Ausrichtung und verlängerte Matrixzeilen\\
+\code{main_simd.c} & Explizite AVX-Befehle, vier doubles pro Vektor\\
+\code{main_zeros.c} & Ausgerichtete Zeilen und Nullauffüllung; keine Restschleife\\\bottomrule
+\end{tabularx}
+
+Die Reihenfolge ist didaktisch; \code{main_simd.c} übernimmt beispielsweise nicht das Zeilenpadding der Alignment-Version. Jede Datei besitzt eine eigene \code{main()} und ist ein separates ausführbares Programm.
+
+\subsection{Unterschied zum früheren C++-Projekt}
+\begin{tabularx}{\linewidth}{@{}lXX@{}}\toprule
+ & Früher (Matrix-Vektor) & Jetzt (alle sechs C-Dateien)\\\midrule
+Sprache & C++ & C\\
+Zeitmessung & \code{std::chrono} & \code{clock_gettime}\\
+Größen & 1 bis 3000 & 1 bis 500\\
+Wiederholungen & \code{raw / N^2} (mindestens 1) & Verdopplung bis mindestens 70 ms\\
+Rechenkern & Aufruf einer separaten Funktion & Direkt in \code{main()}\\
+Ausgabe & \code{messwerte.txt} durch \code{freopen} & \code{stdout}, ohne \code{freopen}\\
+Compilerbarriere & Nicht gezeigt & GNU-Inline-Assembler\\
+Ergebnisprüfung & Keine in der gezeigten Matrix-main & Ebenfalls keine\\\bottomrule
+\end{tabularx}
+\section{Gemeinsamer Aufbau: main.c}
+\subsection{C statt C++}
+\begin{lstlisting}
+#include <stdio.h>
+#include <stdlib.h>
+#include <time.h>
+\end{lstlisting}
+\code{stdio.h} liefert unter anderem \code{printf}; \code{stdlib.h} liefert \code{malloc} und \code{free}; \code{time.h} liefert Zeittypen und Zeitfunktionen (die verwendete monotone Uhr ist eine POSIX-Schnittstelle). C hat hier weder den C++-Namensraum \code{std} noch \code{chrono}. Die Syntax der Schleifen, Pointer und Speicherreservierung ist sehr ähnlich. In C ist der Cast des \code{void*} von \code{malloc} nicht nötig, steht aber weiterhin im Quellcode.
+\subsection{Matrix und Vektor vorbereiten}
+\begin{lstlisting}
+int maxN = 500;
+for (int N = 1; N <= maxN; N++) {
+    double **A;
+    A = (double **) malloc(N * sizeof(double *));
+    A[0] = (double *) malloc(N * N * sizeof(double));
+    for (int i = 1; i < N; i++) {
+        A[i] = A[0] + i * N;
+    }
+    for (int i = 0; i < N; i++) {
+        for (int j = 0; j < N; j++) {
+            A[i][j] = i * N + j + 1.0;
+        }
+    }
+    double *x = (double *) malloc(N * sizeof(double));
+    for (int i = 0; i < N; i++) {
+        x[i] = i + 1;
+    }
+    double *x_result = (double *) malloc(N * sizeof(double));
+\end{lstlisting}
+Dieser Teil ist bis auf die Obergrenze weitgehend bekannt: Für jede Größe gibt es ein Array von Zeilenpointern, einen zusammenhängenden Datenblock, den Eingabevektor und den Ergebnisvektor. Die Zeigerarithmetik zählt Elemente und nicht Bytes: Bei $N=3$ springt \code{A[0] + 3} um $3\cdot8=24$ Bytes weiter (bei 8-Byte-doubles). Die Eingaben sind Beispielzahlen.
+
+\subsection{Der eigentliche Rechenkern}
+\begin{lstlisting}
+for (int r = 0; r < repetitions; r++) {
+    for (int i = 0; i < N; i++) {
+        x_result[i] = 0.0;
+        for (int j = 0; j < N; j++) {
+            x_result[i] += A[i][j] * x[j];
+        }
+    }
+    __asm__ volatile("" : : "r"(x_result) : "memory");
+}
+\end{lstlisting}
+\begin{tabularx}{\linewidth}{@{}lX@{}}\toprule
+Bestandteil & Bedeutung\\\midrule
+\code{r} & Wiederholung der vollständigen Matrix-Vektor-Multiplikation\\
+\code{i} & Zeilenindex der Matrix und Index im Ergebnisvektor\\
+\code{j} & Spaltenindex der Matrix und Index im Eingabevektor\\
+\code{x_result[i] = 0.0} & Beginnt jede Zeilensumme neu\\
+\code{+=} & Addiert ein neues Produkt zur bisherigen Summe\\\bottomrule
+\end{tabularx}
+
+Für $i=0$ und $N=3$ wächst \code{x_result[0]} von 0 auf 1, dann auf 5, dann auf 14. Bei der nächsten Zeile beginnt die neue Summe wieder bei 0. Auch bei jeder neuen Wiederholung wird jede Zeilensumme zurückgesetzt. Es wird immer derselbe Vektor $x$ verwendet. Der Kommentar \code{// x_i+1 = A * x_i} beschreibt keine tatsächlich implementierte Iteration, denn \code{x_result} wird nicht als nächste Eingabe eingesetzt.
+\subsection{Neu: Compilerbarriere}
+\begin{lstlisting}
+__asm__ volatile("" : : "r"(x_result) : "memory");
+\end{lstlisting}
+Warum ist die Zeile nötig? Die Ergebnisse werden nicht ausgegeben und nach der Messung freigegeben. Ein optimierender Compiler könnte sonst unnötige Berechnungen entfernen oder Wiederholungen zusammenfassen. Die leere GNU-Assembleranweisung macht es für den Compiler erforderlich, die angegebenen Daten am Messpunkt als potenziell beobachtbar zu behandeln.
+\begin{tabularx}{\linewidth}{@{}lX@{}}\toprule
+Teil & Bedeutung\\\midrule
+\code{__asm__} & GNU-Erweiterung für Inline-Assembler\\
+\code{volatile} & Assemblerblock soll nicht einfach entfernt werden\\
+\code{""} & Leerer Assemblertext: kein expliziter CPU-Befehl\\
+Erster Doppelpunkt & Keine Ausgabeoperanden\\
+Zweiter Doppelpunkt & Eingabeoperanden\\
+\code{"r"(x_result)} & Adresse des Ergebnisvektors als Registeroperand\\
+\code{"memory"} & Meldet mögliche Speicherzugriffe bzw. Speicheränderungen an den Compiler\\\bottomrule
+\end{tabularx}
+\merke{Eine Compilerbarriere ist keine Ergebnisprüfung, kein CPU-Speicherzaun und kein Mechanismus für Thread-Synchronisation. Sie soll hier verhindern, dass die zu messende Arbeit als unbenutzt wegoptimiert wird. Die Zeile steht nach jeder vollständigen Wiederholung, nicht nach jeder einzelnen Multiplikation.}
+\section{Neue Zeitmessung in allen Varianten}
+\begin{lstlisting}
+int repetitions = 1;
+double seconds;
+do {
+    struct timespec startTime, stopTime, diffTime;
+    clock_gettime(CLOCK_MONOTONIC, &startTime);
+    // Hier: repetitions vollstaendige Berechnungen
+    clock_gettime(CLOCK_MONOTONIC, &stopTime);
+    diffTime.tv_sec = stopTime.tv_sec - startTime.tv_sec;
+    diffTime.tv_nsec = stopTime.tv_nsec - startTime.tv_nsec;
+    if (diffTime.tv_nsec < 0) {
+        diffTime.tv_nsec += 1000000000L;
+        diffTime.tv_sec--;
+    }
+    seconds = diffTime.tv_sec + diffTime.tv_nsec / 1e9;
+    if (seconds >= 0.07) {
+        break;
+    }
+    repetitions *= 2;
+} while (1);
+\end{lstlisting}
+\subsection{struct timespec, Pointer und Uhr}
+\code{struct} beschreibt eine Struktur, in der mehrere Werte gemeinsam gespeichert werden. \code{timespec} besitzt die Felder \code{tv_sec} (ganze Sekunden) und \code{tv_nsec} (Nanosekunden innerhalb der Sekunde). Der Punktoperator greift auf ein Feld zu. \code{startTime}, \code{stopTime} und \code{diffTime} sind drei Variablen dieses Typs.
+
+\code{clock_gettime(CLOCK_MONOTONIC, &startTime)} liest eine monotone Uhr. Sie ist nicht die Uhrzeit des Tages und eignet sich für Zeitdifferenzen. \code{&startTime} übergibt die Adresse der Struktur, damit die Funktion beide Felder befüllen kann. Der Rückgabewert der Funktion ist ein Statuscode, den euer Programm nicht überprüft.
+
+\subsection{Warum gibt es eine Korrektur der Nanosekunden?}
+Angenommen, die Messung startet bei 10 s und 900 Millionen ns und endet bei 11 s und 100 Millionen ns. Die Zeit beträgt 0,2 s.
+\begin{center}
+\begin{tikzpicture}[x=8cm,y=1cm]
+\draw[->,thick] (0,0)--(1.05,0);
+\foreach \p/\t in {0/10.8,0.25/10.9,0.5/11.0,0.75/11.1,1/11.2} {\draw (\p,-.07)--(\p,.07) node[below=5pt]{\small\t};}
+\draw[navy,very thick,|-|] (.25,.4)--(.75,.4) node[midway,above]{0,2 s};
+\node[above,teal] at (.25,.75){Start};\node[above,teal] at (.75,.75){Ende};
+\end{tikzpicture}
+\end{center}
+Die getrennte Subtraktion ergibt zunächst:
+\[\mathrm{tv\_sec}=11-10=1,\quad \mathrm{tv\_nsec}=100\,000\,000-900\,000\,000=-800\,000\,000.\]
+Das Programm leiht eine Sekunde aus dem Sekundenfeld aus: Es addiert $10^9$ Nanosekunden und zieht eine Sekunde ab. Nun steht dort 0 s und 200 Millionen ns. \code{1000000000L} ist ein Ganzzahlliteral vom Typ \code{long}; \code{--} verringert um eins.
+\[\mathrm{seconds}=0+\frac{200\,000\,000}{10^9}=0{,}2.\]
+\code{1e9} ist ein Gleitkommaliteral für eine Milliarde, sodass die Division keine Ganzzahldivision ist. Der Kommentar ``Realisierung II aus der Vorlesung'' bezieht sich auf diese Zeitdifferenzberechnung; die Vorlesung selbst liegt hier nicht vor.
+\subsection{Adaptive Wiederholungszahl}
+\code{do} führt den Block mindestens einmal aus. \code{while (1)} würde unbegrenzt wiederholen, denn 1 gilt in C als wahr. \code{break} beendet die Schleife, sobald die aktuelle Messrunde mindestens 0,07 s = 70 ms erreicht.
+
+\begin{center}\begin{tabular}{rrl}\toprule
+Wiederholungen & Beispielzeit & Aktion\\\midrule
+1 & 0,012 s & Verdoppeln\\
+2 & 0,024 s & Verdoppeln\\
+4 & 0,048 s & Verdoppeln\\
+8 & 0,096 s & Beenden\\\bottomrule\end{tabular}\end{center}
+Die Zeiten früherer Runden werden nicht aufaddiert. Nur die letzte Runde zählt. Die Wiederholungszahl startet bei jeder neuen Matrixgröße wieder bei 1. Das unterscheidet sich vom festen \code{raw / N^2} im letzten C++-Programm. Die frühere Vektoraddition hatte bereits eine adaptive Messung mit 50 ms.
+\subsection{Durchschnittszeit, MFLOPS und Ausgabe}
+\begin{lstlisting}
+const double mean_time = seconds / repetitions;
+const double mflops = (2.0 * N * N) / (mean_time * 1e6);
+printf("%d %f\n", N, mflops);
+\end{lstlisting}
+Bei acht Wiederholungen in 0,096 s dauert eine Berechnung im Mittel 0,012 s. Für $N=500$ ergibt dies als rein illustratives Beispiel $500\,000/(0{,}012\cdot10^6)\approx41{,}67$ MFLOPS.
+\merke{Gemessen werden Rechenkern, Wiederholungsschleife und Compilerbarriere, nicht die Speicherreservierung, Eingabefüllung oder Ausgabe. Alle sechs Programme schreiben standardmäßig 500 Zahlenpaare auf die Standardausgabe.}
+\section{main\_unrolling.c: Loop Unrolling}
+\begin{lstlisting}
+int j = 0;
+for (; j + 3 < N; j += 4) {
+    x_result[i] += A[i][j] * x[j];
+    x_result[i] += A[i][j + 1] * x[j + 1];
+    x_result[i] += A[i][j + 2] * x[j + 2];
+    x_result[i] += A[i][j + 3] * x[j + 3];
+}
+for (; j < N; j++) {
+    x_result[i] += A[i][j] * x[j];
+}
+\end{lstlisting}
+\code{j + 3 < N} garantiert, dass alle vier Indizes gültig sind. \code{j += 4} erhöht den Index um vier. Die zweite Schleife übernimmt die übrigen Elemente; sie initialisiert \code{j} nicht erneut. Bei $N=6$ verarbeitet die erste Schleife die Indizes 0, 1, 2 und 3. Danach steht $j=4$ und die Restschleife verarbeitet 4 und 5.
+\begin{center}\begin{tikzpicture}[x=1.5cm,y=1cm]
+\foreach \k in {0,...,5}{\ifnum\k<4\def\mycol{navy}\else\def\mycol{teal}\fi\draw[draw=\mycol,fill=\mycol!13,rounded corners=2pt] (\k,0) rectangle ++(.88,.7);\node at (\k+.44,.35){\k};}
+\node[navy] at (1.95,-.35){Viererblock};\node[teal] at (4.95,-.35){Rest};
+\end{tikzpicture}\end{center}
+Unrolling reduziert die Anzahl von Schleifenvergleichen, Indexerhöhungen und Sprüngen im Hauptteil. Es ist aber keine Garantie für vier parallel ausgeführte Rechnungen. Alle vier Anweisungen schreiben in dieselbe laufende Summe; damit bestehen Additionsabhängigkeiten. Compiler können außerdem selbst unrollen und Daten in Registern halten. Die mathematische Komplexität bleibt $\Theta(N^2)$.
+\section{main\_register.c: das C-Schlüsselwort register}
+\begin{lstlisting}
+for (register int i = 0; i < N; i++) {
+    x_result[i] = 0.0;
+    register int j = 0;
+    // Unrolling und Restschleife wie zuvor
+}
+\end{lstlisting}
+Der einzige sachliche Unterschied zu \code{main_unrolling.c} sind die beiden \code{register}-Deklarationen. \code{register} ist in C ein Speicherklassenspezifizierer und ein historischer Hinweis an den Compiler, häufig verwendete lokale Variablen möglichst günstig zu halten. Der Compiler darf ihn ignorieren. Es wird kein bestimmtes Hardware-Register erzwungen und nicht die Summe, sondern nur die Indizes \code{i} und \code{j} werden so deklariert. In C darf die Adresse eines als \code{register} deklarierten Objekts nicht mit \code{&} genommen werden. Moderne Compiler wählen Register selbst; ein messbarer Vorteil ist daher nicht garantiert.
+\merke{Dies ist nicht dieselbe Technik wie die ARM-Assembler-Registervariante eurer früheren Vektoraddition.}
+\section{main\_alignment.c: Alignment und Padding}
+\begin{lstlisting}
+#include <malloc.h>
+#define ALIGNMENT 32
+int paddedN = ((N + 3) / 4) * 4;
+\end{lstlisting}
+\code{#define} ist eine Präprozessoranweisung: Der Name \code{ALIGNMENT} wird durch 32 ersetzt. Ein \code{double} benötigt hier 8 Bytes, vier doubles also 32 Bytes = 256 Bit. Das passt zur AVX-Vektorbreite. Die Ausrichtung ist nicht dasselbe wie die Cache-Line-Größe (oft 64 Byte).
+\subsection{Was berechnet paddedN?}
+Durch die Ganzzahldivision wird die tatsächliche Spaltenzahl auf das nächste Vielfache von vier aufgerundet, wobei ein bereits passendes $N$ unverändert bleibt.
+\[P=\mathrm{paddedN}=4\left\lceil\frac{N}{4}\right\rceil.\]
+\begin{center}\begin{tabular}{rrrrrrr}\toprule
+$N$&1&3&4&5&6&8\\
+$P$&4&4&4&8&8&8\\
+Zusatzplätze&3&1&0&3&2&0\\\bottomrule\end{tabular}\end{center}
+Bei $N=5$ gilt $(5+3)/4=2$ und $2\cdot4=8$. Jede Matrixzeile hat physisch acht Plätze, obwohl nur fünf davon mathematisch gebraucht werden.
+\begin{lstlisting}
+A = (double **) malloc(N * sizeof(double *));
+A[0] = (double *) _aligned_malloc(N * paddedN * sizeof(double), ALIGNMENT);
+for (int i = 1; i < N; i++) {
+    A[i] = A[0] + i * paddedN;
+}
+double *x = (double *) _aligned_malloc(paddedN * sizeof(double), ALIGNMENT);
+double *x_result = (double *) _aligned_malloc(paddedN * sizeof(double), ALIGNMENT);
+\end{lstlisting}
+\code{_aligned_malloc(bytes, alignment)} reserviert die angegebene Bytezahl mit ausgerichteter Startadresse. Die Matrix erhält $N\cdot P$ Speicherplätze, nicht $P^2$. Es gibt weiterhin nur $N$ Zeilenpointer. Bei $N=5$ belegt eine Zeile $8\cdot8=64$ Bytes, sodass alle Zeilen an einer 32-Byte-Grenze beginnen.
+\begin{center}\begin{tikzpicture}[x=.95cm,y=.75cm]
+\foreach \r in {0,1}{\node[anchor=east] at (-.1,-\r*1.1+.35){\small $A[\r]$};\foreach \c in {0,...,7}{\ifnum\c<5\def\mycol{navy}\def\mytext{\the\numexpr\r*5+\c+1\relax}\else\def\mycol{gold}\def\mytext{?}\fi\draw[fill=\mycol!13,draw=\mycol] (\c,-\r*1.1) rectangle ++(.92,.7);\node at (\c+.46,-\r*1.1+.35){\mytext};}}
+\node[anchor=west,navy] at (0,-2.0){\small 5 echte Elemente};\node[anchor=west,gold] at (5,-2.0){\small 3 Zusatzplätze};
+\end{tikzpicture}\end{center}
+\subsection{Wichtig: Padding ist hier noch kein Zero Padding}
+In dieser Datei werden ausschließlich die ersten $N$ Spalten initialisiert; die zusätzlichen Plätze bleiben uninitialisiert. Der Rechenkern verwendet weiterhin \code{j + 3 < N} und die Restschleife \code{j < N}. Das ist korrekt: Die Zusatzplätze werden nicht gelesen. Auch vom Ergebnisvektor werden nur $N$ Plätze beschrieben. Die Ausrichtung selbst findet außerhalb der Zeitmessung statt.
+\begin{lstlisting}
+_aligned_free(x_result);
+_aligned_free(x);
+_aligned_free(A[0]);
+free(A);
+\end{lstlisting}
+Passende Freigaben sind zwingend: \code{_aligned_malloc} gehört zu \code{_aligned_free}; der normale Zeilenpointerblock \code{A} gehört weiterhin zu \code{free}. Die skalare Berechnung mit Unrolling und \code{register} ist gegenüber der Register-Variante unverändert.
+\section{main\_simd.c: SIMD und AVX}
+SIMD bedeutet \emph{Single Instruction, Multiple Data}: Ein Vektorbefehl verarbeitet mehrere Datenwerte. In dieser Datei werden x86-AVX-Intrinsics verwendet, also C-Funktionen, die der Compiler auf entsprechende Vektoroperationen abbilden kann. AVX besitzt 256-Bit-Vektoren; bei 64-Bit-doubles passen vier Werte hinein.
+\begin{lstlisting}
+#include <immintrin.h>
+__m256d ri, rj, rk;
+rk = _mm256_setzero_pd();
+\end{lstlisting}
+\code{immintrin.h} stellt x86-Intrinsics bereit. \code{__m256d} beschreibt einen Vektor aus vier doubles. \code{ri} enthält vier Matrixwerte, \code{rj} vier Vektorwerte, \code{rk} vier laufende Teilsummen. \code{_mm256_setzero_pd()} setzt alle vier Felder von \code{rk} auf Null. Der Compiler entscheidet über die tatsächliche Registerbelegung. AVX bedeutet nicht, dass vier CPU-Kerne beteiligt sind.
+\subsection{Der neue SIMD-Rechenkern}
+\begin{lstlisting}
+register int j = 0;
+for (; j + 3 < N; j += 4) {
+    ri = _mm256_loadu_pd(&(A[i][j]));
+    rj = _mm256_load_pd(&(x[j]));
+    rk = _mm256_add_pd(rk, _mm256_mul_pd(ri, rj));
+}
+double sums[4];
+_mm256_storeu_pd(sums, rk);
+x_result[i] = sums[0] + sums[1] + sums[2] + sums[3];
+for (; j < N; j++) {
+    x_result[i] += A[i][j] * x[j];
+}
+\end{lstlisting}
+\begin{tabularx}{\linewidth}{@{}lX@{}}\toprule
+Intrinsic & Funktion\\\midrule
+\code{_mm256_loadu_pd} & Vier doubles laden; keine 32-Byte-Ausrichtung erforderlich\\
+\code{_mm256_load_pd} & Vier doubles laden; Adresse muss 32-Byte-ausgerichtet sein\\
+\code{_mm256_mul_pd} & Vier paarweise Multiplikationen\\
+\code{_mm256_add_pd} & Vier paarweise Additionen\\
+\code{_mm256_storeu_pd} & Vier doubles in normalen Speicher schreiben; keine 32-Byte-Ausrichtung erforderlich\\\bottomrule
+\end{tabularx}
+\subsection{Beispiel: N = 8, erste Matrixzeile}
+\begin{center}\small
+\begin{tabular}{lrrrr}\toprule
+Vektorfeld (Lane)&0&1&2&3\\\midrule
+$rk$ am Anfang &0&0&0&0\\
+$ri$ (Block 1)&1&2&3&4\\
+$rj$ (Block 1)&1&2&3&4\\
+Produkt &1&4&9&16\\
+$rk$ nach Block 1&1&4&9&16\\\midrule
+$ri$ (Block 2)&5&6&7&8\\
+$rj$ (Block 2)&5&6&7&8\\
+Produkt &25&36&49&64\\
+$rk$ nach Block 2&26&40&58&80\\\bottomrule
+\end{tabular}\end{center}
+Jeder Vektorfeldwert speichert eine eigene Teilsumme. Nach beiden Blöcken ist das Ergebnis $26+40+58+80=204$. Das Zusammenzählen der vier Felder nennt man horizontale Reduktion. \code{double sums[4]} legt ein Array für vier doubles an. \code{_mm256_storeu_pd} schreibt die vier Werte dorthin, anschließend addiert C sie einzeln. Der SIMD-Code kann die Reihenfolge der Gleitkommaadditionen ändern; bei allgemeinen Daten sind deshalb Rundungsabweichungen möglich.
+\subsection{Warum loadu bei A und load bei x?}
+In \code{main_simd.c} ist der gesamte Matrixblock 32-Byte-ausgerichtet, aber es gibt kein \code{paddedN}. Die Zeilen beginnen bei \code{A[0] + i * N}. Beispiel $N=5$: Zeilenabstand 40 Bytes. Hat Zeile 0 eine Adresse, die durch 32 teilbar ist, liegt Zeile 1 bei Startadresse plus 40, also nicht an einer 32-Byte-Grenze. Darum verwendet das Programm für die Matrix \code{loadu}. Der Vektor \code{x} beginnt ausgerichtet, und $j$ wächst um vier doubles = 32 Bytes. Darum ist \code{load} für $x$ zulässig. Die Restschleife verhindert ein Lesen über das Ende, wenn $N$ nicht durch vier teilbar ist. Für $N<4$ wird nur der Rest berechnet (nach der Reduktion der Nullwerte).
+\merke{Unrolling bedeutet mehrere skalare Anweisungen pro Schleifendurchlauf. Explizites SIMD bedeutet mehrere Werte pro Vektorinstruktion. Beides kann gemeinsam verwendet werden. Die hier verwendeten Befehle benötigen AVX, nicht zwingend AVX2.}
+\section{main\_zeros.c: Zero Padding}
+Diese Version kombiniert das Zeilenpadding der Alignment-Variante mit SIMD und füllt die zusätzlichen Plätze ausdrücklich mit Nullen.
+\begin{lstlisting}
+int paddedN = ((N + 3) / 4) * 4;
+// Matrix: N * paddedN doubles, ausgerichtet
+// Zeilenabstand: paddedN doubles
+for (int i = 0; i < N; i++) {
+    for (int j = 0; j < N; j++) {
+        A[i][j] = i * N + j + 1.0;
+    }
+    for (int j = N; j < paddedN; j++) {
+        A[i][j] = 0.0;
+    }
+}
+// x: paddedN doubles, ausgerichtet
+for (int i = 0; i < N; i++) {
+    x[i] = i + 1;
+}
+for (int i = N; i < paddedN; i++) {
+    x[i] = 0.0;
+}
+\end{lstlisting}
+Für $N=5$ und $P=8$ sieht die erste Matrixzeile zusammen mit dem Eingabevektor so aus:
+\begin{center}\begin{tikzpicture}[x=.91cm,y=.7cm]
+\foreach \r/\lab in {0/A[0],1/x}{\node[anchor=east] at (-.1,-\r*1.1+.35){\small\ttfamily \lab};\foreach \c in {0,...,7}{\ifnum\c<5\def\mycol{navy}\def\mytext{\the\numexpr\c+1\relax}\else\def\mycol{teal}\def\mytext{0}\fi\draw[fill=\mycol!13,draw=\mycol] (\c,-\r*1.1) rectangle ++(.9,.7);\node at (\c+.45,-\r*1.1+.35){\mytext};}}
+\draw[navy,|-|] (0,-1.85)--(3.9,-1.85) node[midway,below]{\small AVX-Block 1};
+\draw[teal,|-|] (4,-1.85)--(7.9,-1.85) node[midway,below]{\small AVX-Block 2};
+\end{tikzpicture}\end{center}
+Das Ergebnis bleibt $1+4+9+16+25+0+0+0=55$. Die zusätzlichen Produkte verändern die mathematische Summe hier nicht.
+\begin{lstlisting}
+for (int j = 0; j < paddedN; j += 4) {
+    ri = _mm256_load_pd(&(A[i][j]));
+    rj = _mm256_load_pd(&(x[j]));
+    rk = _mm256_add_pd(rk, _mm256_mul_pd(ri, rj));
+}
+double sums[4];
+_mm256_storeu_pd(sums, rk);
+x_result[i] = sums[0] + sums[1] + sums[2] + sums[3];
+\end{lstlisting}
+Was ist neu? Die Schleife reicht bis \code{paddedN}, nicht bis \code{N}. Beide Ladebefehle verwenden jetzt \code{load_pd}: Alle Zeilen beginnen an ausgerichteten Grenzen, und $j$ schreitet in 32-Byte-Blöcken voran. Es gibt keine skalare Restschleife mehr. Der Ergebnisvektor benötigt weiterhin nur $N$ Elemente und wird hier wieder mit normalem \code{malloc} reserviert und mit \code{free} freigegeben. Die SIMD-Teilsumme und horizontale Reduktion sind ansonsten unverändert.
+\subsection{Kosten des Zero Padding}
+Zusätzliche Nullwerte benötigen Speicher und werden mitverarbeitet. Bei $N=5$ gibt es $5\cdot8=40$ statt 25 Matrixplätze. Allgemein entstehen $N(P-N)$ zusätzliche Matrixelemente und $P-N$ zusätzliche Eingabevektorelemente. Der Benchmark berechnet weiterhin $2N^2$ als Anzahl der nützlichen FLOPs, obwohl der SIMD-Kern $2NP$ Multiplikations-/Additions-FLOPs plus die horizontale Reduktion ausführt. Bei $N=5$ sind dies 50 nützliche FLOPs gegenüber 80 FLOPs im SIMD-Kern plus 15 Reduktionsadditionen. Daher bedeutet ein höherer MFLOPS-Wert in diesem Benchmark mehr nützliche Arbeit pro Sekunde, nicht zwingend mehr tatsächlich ausgeführte Operationen. Zero Padding ist ein Kompromiss zwischen Zusatzarbeit und gleichmäßigem, ausgerichtetem SIMD-Zugriff.
+\section{Vergleich und Interpretation}
+\small
+\begin{tabularx}{\linewidth}{@{}lXXXXX@{}}\toprule
+Datei (ohne main) & Unrolling von Hand & register & 32 B Ausrichtung & Zeilenpadding & SIMD / Rest\\\midrule
+\code{.c} & Nein & Nein & Nein & Nein & Skalar\\
+\code{_unrolling.c} & Ja & Nein & Nein & Nein & Skalar\\
+\code{_register.c} & Ja & Ja & Nein & Nein & Skalar\\
+\code{_alignment.c} & Ja & Ja & Ja & Ja, nicht null & Skalar\\
+\code{_simd.c} & Vierer-SIMD & Ja & Ja & Nein & AVX + Rest\\
+\code{_zeros.c} & Vierer-SIMD & Nur i & Ja* & Ja, null & AVX ohne Rest\\\bottomrule
+\end{tabularx}\normalsize
+
+* In der Zero-Padding-Version sind Matrixdaten und Eingabevektor ausgerichtet, nicht der mit \code{malloc} reservierte Ergebnisvektor. Die Zeilenpointer selbst werden in allen Varianten normal reserviert.
+
+Für einen aussagekräftigen Vergleich müssen Compiler, Optimierungsstufe, CPU, Messbedingungen und Eingaben gleich sein. Es ist nicht garantiert, dass jede Stufe schneller wird: Der Compiler kann bereits selbst optimieren; Speicherbandbreite, Cache, Takt, Abhängigkeiten und Reduktionskosten können begrenzen. Die SIMD-Datei verändert gegenüber Alignment sowohl den Rechenkern als auch das Speicherlayout. Unterschiede lassen sich daher nicht immer einer einzigen Maßnahme zuschreiben.
+
+\section{Praktische Hinweise und Grenzen des Codes}
+\begin{itemize}
+\item Die sechs Dateien haben keine sichtbare Build-Konfiguration in den vorliegenden Quellen. Nicht alle gleichzeitig zu einer EXE linken, weil jede eine eigene \code{main} definiert.
+\item Die Zeitmessung setzt eine Toolchain mit \code{clock_gettime} und \code{CLOCK_MONOTONIC} voraus. Die ausgerichtete Speicherreservierung nutzt Windows-spezifische Funktionen. Die Compilerbarriere setzt GNU-kompatiblen Inline-Assembler voraus. Auf Windows hängt die Kompilierbarkeit vom verwendeten Compiler bzw. der Laufzeitumgebung ab; der Code ist nicht automatisch portabel. Für GCC/Clang auf x86 ist für die beiden expliziten AVX-Varianten typischerweise \code{-mavx} nötig, dazu eine AVX-fähige CPU und OS-Unterstützung. Eine konkrete Build-Konfiguration wurde nicht mitgeliefert.
+\item Keine Variante prüft die Rückgaben der Speicherreservierungen oder Zeitfunktionen. Fehler könnten zu ungültigen Zugriffen oder falschen Messungen führen.
+\item Keine Variante überprüft die Rechenergebnisse; die Compilerbarriere ist kein Ersatz dafür. Ein Vergleich mit einer Referenzberechnung außerhalb der Messung wäre sinnvoll.
+\item Die Messung endet nach einer Runde von mindestens 70 ms, liefert aber keine Streuung oder Medianwerte mehrerer unabhängiger Messungen. Wiederholte Datenzugriffe können den Cache aufwärmen.
+\item Die Messwerte erscheinen im Terminal. Wer wie im vorherigen Projekt beim Klick auf Run in eine Datei schreiben möchte, kann am Anfang der jeweiligen \code{main} beispielsweise \code{freopen("messwerte_simd.txt", "w", stdout);} ergänzen (Rückgabewert prüfen; für jede Variante einen anderen Dateinamen wählen). Dies ist eine optionale Änderung, nicht Teil der gelieferten Quellen.
+\end{itemize}
+\section{Merksätze für das Fachgespräch}
+\begin{description}
+\item[Loop Unrolling:] Mehrere Schleifenkörper werden in einem Durchlauf zusammengefasst; weniger Schleifensteuerung.
+\item[Register:] Kleiner, schneller Speicher in der CPU; C-\code{register} erzwingt jedoch kein Hardware-Register.
+\item[Alignment:] Der Beginn eines Speicherbereichs liegt auf einer festgelegten Adressgrenze.
+\item[Padding:] Zusätzliche physische Speicherplätze, um beispielsweise einen passenden Zeilenabstand zu erhalten.
+\item[SIMD:] Ein Vektorbefehl verarbeitet mehrere Datenwerte. Hier vier doubles mit AVX.
+\item[Horizontale Reduktion:] Vier Teilsummen werden zu einem skalaren Ergebnis addiert.
+\item[Zero Padding:] Zusätzliche Plätze werden mit Nullen gefüllt, damit die letzte SIMD-Gruppe ohne Restschleife verarbeitet werden kann.
+\item[Compilerbarriere:] Verhindert hier unerwünschtes Wegoptimieren der Messarbeit; kein Hardware-Speicherzaun.
+\item[MFLOPS:] Millionen Gleitkommaoperationen pro Sekunde, hier mit der nützlichen Arbeit $2N^2$ berechnet.
+\end{description}
+\textbf{Quellengrundlage:} Die sechs hochgeladenen Dateien: \par \code{main.c}, \code{main_unrolling.c}, \code{main_register.c}, \par \code{main_alignment.c}, \code{main_simd.c} und \code{main_zeros.c}. Der frühere C++-Code dient nur als Vergleich. Die Vorlesungsfolien und tatsächliche Messergebnisse wurden nicht bereitgestellt. Es wurde kein Geschwindigkeitsranking behauptet.
+\end{document}

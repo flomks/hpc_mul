@@ -1,4 +1,4 @@
-cd 'V:/wise2027/hpc/mul'
+cd 'X:/wise2027/hpc/mul'
 
 set xlabel 'Matrixdimension N'
 set ylabel 'MFLOPS'
@@ -6,9 +6,9 @@ set grid
 set title 'Matrix-Vektor-Multiplikation (C17, -O0)'
 set key top right
 
-set xrange [1:200]
-set logscale y
-set format y "10^{%L}"
+set xrange [1:100]
+set logscale x
+
 
 set linetype 1 linecolor rgb '#E53935' linewidth 2
 set linetype 2 linecolor rgb '#00845A' linewidth 2

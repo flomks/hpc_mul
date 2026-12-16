@@ -204,3 +204,28 @@ cd hpc_mul
 ```
 
 Danach die lokalen Pfade wie oben beschrieben anpassen und kompilieren.
+
+
+
+
+---------------
+## Baseline kompilieren
+```powershell
+gcc -std=c17 -O0 main.c -o mul_normal_O0.exe -lwinpthread
+```
+
+## Optimierte Variante kompilieren
+```powershell
+gcc -std=c17 -O2 -mavx2 -mfma main_zeros.c -o mul_zeros_O2.exe -lwinpthread
+```
+
+## Benchmarks ausführen
+```powershell
+./mul_normal_O0.exe > normal_O0.txt
+./mul_zeros_O2.exe > zeros_O2.txt
+```
+
+## Diagramm anzeigen
+```powershell
+gnuplot -d -persist vergleich_O0_O2.gnuplot
+```
